@@ -13,3 +13,7 @@ LAN only. Never commit device addresses, credentials, Wi-Fi configuration, or ra
 ## Installation
 
 Installation instructions will be published after integration and hardware testing. Do not install this development snapshot.
+
+Run the standalone native HTTP probe before testing the Home Assistant path.
+See [hardware validation](docs/hardware-validation.md) for setup, a 30-minute
+playback trial and sanitized reporting.
