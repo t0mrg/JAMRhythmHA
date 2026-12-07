@@ -17,8 +17,9 @@ and the Music Assistant library and AirPlay Receiver paths still require validat
 ## Development
 
 Install the native development tools with `python -m pip install -e '.[dev]'`.
-Run `python -m pytest --ignore=tests/ha` for the native suite. For Home Assistant
-tests, use Python 3.14 and install `requirements-ha.txt` before running
+Run `python -m pytest --ignore=tests/ha` for the native suite. In a separate
+Python 3.14 environment, install the Home Assistant test requirements with
+`python -m pip install '.[dev]' -r requirements-ha.txt` and run
 `python -m pytest tests/ha`.
 
 See [GitHub issues](https://github.com/t0mrg/JAMRhythmHA/issues) for status and
