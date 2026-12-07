@@ -237,3 +237,23 @@ async def test_poll_transitions_partial_offline_recovery_and_redaction(speaker: 
     diagnostic = json.dumps({"idle": idle.diagnostics(), "active": active.diagnostics()})
     for sensitive in ("TEST-42", "test-42", "fixture", "Private", URI):
         assert sensitive not in diagnostic
+
+
+async def test_lost_baseline_reply_cannot_confirm_existing_uri(speaker: Speaker) -> None:
+    unchanged = json.dumps({"status": "play", "uri": URI})
+    speaker.replies["getPlayerStatus"].extend(["DROP", unchanged, unchanged, unchanged])
+    speaker.replies["getStatus"].append('{"uuid":"TEST-42","status":"play"}')
+    with pytest.raises(PlaybackUnconfirmed):
+        await speaker.client.play_uri(URI)
+    assert speaker.calls[0:2] == ["getPlayerStatus", "getStatus"]
+
+
+async def test_known_uri_change_confirms_playback_while_already_playing(speaker: Speaker) -> None:
+    speaker.replies["getPlayerStatus"].extend(
+        [
+            json.dumps({"status": "play", "uri": "http://speaker-test.invalid/previous.mp3"}),
+            json.dumps({"status": "play", "uri": URI}),
+        ]
+    )
+    await speaker.client.play_uri(URI)
+    assert speaker.client.confirmed_encoding == UriEncoding.HEX
