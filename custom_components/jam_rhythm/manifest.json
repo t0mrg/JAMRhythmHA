@@ -1,0 +1,18 @@
+{
+  "domain": "jam_rhythm",
+  "name": "JAM Rhythm",
+  "after_dependencies": ["media_source"],
+  "codeowners": ["@t0mrg"],
+  "config_flow": true,
+  "documentation": "https://github.com/t0mrg/JAMRhythmHA",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/t0mrg/JAMRhythmHA/issues",
+  "ssdp": [
+    {
+      "st": "urn:schemas-upnp-org:device:MediaRenderer:1",
+      "modelName": "JAM Rhythm"
+    }
+  ],
+  "version": "0.1.0.dev0"
+}

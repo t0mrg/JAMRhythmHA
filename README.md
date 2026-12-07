@@ -1,19 +1,26 @@
 # JAMRhythmHA
 
-Experimental local Home Assistant integration for legacy JAM Rhythm speakers using the native LinkPlay HTTP API. Not yet installable. No hardware validation has been completed.
+Experimental Home Assistant integration for legacy JAM Rhythm Wi-Fi speakers.
+It uses the native LinkPlay HTTP API on the LAN for control and URI playback.
+Manual IPv4 setup works without SSDP. SSDP is available for matching discovery
+advertisements.
+
+## Installation and testing
+
+- [Home Assistant installation, Music Assistant, and troubleshooting](docs/integration.md)
+- [Standalone speaker probe and 30-minute hardware trial](docs/hardware-validation.md)
+
+The integration has automated coverage against simulated speakers and the Home
+Assistant test runtime. Physical JAM Rhythm firmware, sustained audible playback,
+and the Music Assistant library and AirPlay Receiver paths still require validation.
 
 ## Development
 
-See [issues](https://github.com/t0mrg/JAMRhythmHA/issues) for epics and tasks. Initial scope: manual IP setup, serialized requests, native URL playback, media player controls and redacted diagnostics. Music Assistant compatibility is a separate validation gate.
+Install the native development tools with `python -m pip install -e '.[dev]'`.
+Run `python -m pytest --ignore=tests/ha` for the native suite. For Home Assistant
+tests, use Python 3.14 and install `requirements-ha.txt` before running
+`python -m pytest tests/ha`.
 
-## Security
-
-LAN only. Never commit device addresses, credentials, Wi-Fi configuration, or raw diagnostic responses. Do not expose speaker HTTP endpoints publicly.
-
-## Installation
-
-Installation instructions will be published after integration and hardware testing. Do not install this development snapshot.
-
-Run the standalone native HTTP probe before testing the Home Assistant path.
-See [hardware validation](docs/hardware-validation.md) for setup, a 30-minute
-playback trial and sanitized reporting.
+See [GitHub issues](https://github.com/t0mrg/JAMRhythmHA/issues) for status and
+release gates. Keep speaker HTTP endpoints on the LAN. Share sanitized diagnostic
+output and omit private addresses, identifiers, credentials, and media URLs.
