@@ -100,9 +100,27 @@ class Client:
     async def _request(self, command: str) -> str:
         # Preserve firmware wire syntax, including the deliberate single %-encoding.
         url = URL(f"{self._endpoint}?command={command}", encoded=True)
+        sent = False
+
+        async def send_once(
+            request: aiohttp.ClientRequest, handler: aiohttp.ClientHandlerType
+        ) -> aiohttp.ClientResponse:
+            # aiohttp treats GET as idempotent, including LinkPlay's mutating GETs.
+            nonlocal sent
+            if sent:
+                raise TransportError("Speaker disconnected before acknowledging request")
+            sent = True
+            return await handler(request)
+
         try:
             async with self._session.get(
-                url, timeout=self._timeout, allow_redirects=False
+                url,
+                timeout=self._timeout,
+                allow_redirects=False,
+                raise_for_status=False,
+                auto_decompress=False,
+                headers={"Accept-Encoding": "identity"},
+                middlewares=(send_once,),
             ) as response:
                 if response.status in {408, 429} or response.status >= 500:
                     raise TransportError("Transient speaker HTTP failure")
@@ -171,6 +189,8 @@ class Client:
             await self._write(f"vol:{volume}")
 
     async def set_mute(self, mute: bool) -> None:
+        if not isinstance(mute, bool):
+            raise ValueError("Mute must be a boolean")
         async with self._lock:
             await self._write(f"mute:{int(mute)}")
 
@@ -197,7 +217,7 @@ class Client:
                 after = await self._playback_status()
                 if after.play_state != PlayState.PLAYING:
                     continue
-                matched = after.uri == uri and before.uri != uri
+                matched = before.uri is not None and before.uri != uri and after.uri == uri
                 transitioned = (
                     before.play_state is not None
                     and before.play_state not in _ACTIVE

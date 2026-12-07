@@ -55,6 +55,7 @@ class DeviceStatus:
     play_state: PlayState | None
     volume: int | None
     mute: bool | None
+    mac: str | None = None
 
 
 def parse_fields(payload: str) -> dict[str, object]:
@@ -125,10 +126,16 @@ def parse_status(payload: str) -> DeviceStatus:
     uuid = _text(fields, "uuid")
     mac = _text(fields, "mac")
     normalized_mac = re.sub(r"[:-]", "", mac or "").lower()
+    stable_mac = (
+        normalized_mac
+        if re.fullmatch(r"[a-f0-9]{12}", normalized_mac)
+        and normalized_mac not in {"000000000000", "ffffffffffff"}
+        else None
+    )
     if uuid and re.fullmatch(r"[\da-zA-Z_.:-]{1,128}", uuid) and uuid.strip("0:-"):
         identity = f"uuid:{uuid.lower()}"
-    elif re.fullmatch(r"[a-f0-9]{12}", normalized_mac) and normalized_mac.strip("0"):
-        identity = f"mac:{normalized_mac}"
+    elif stable_mac:
+        identity = f"mac:{stable_mac}"
     else:
         raise ResponseError("Missing stable device identity")
     return DeviceStatus(
@@ -138,6 +145,7 @@ def parse_status(payload: str) -> DeviceStatus:
         play_state=_state(fields),
         volume=_integer(fields.get("vol", fields.get("volume")), 100),
         mute=_mute(fields.get("mute")),
+        mac=stable_mac,
     )
 
 
