@@ -1,0 +1,40 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add a JAM Rhythm speaker",
+        "description": "Enter the speaker's IPv4 address. Keep the default media URL encoding unless you have verified a different mode on your firmware.",
+        "data": {
+          "host": "Speaker IPv4 address",
+          "uri_encoding": "Media URL encoding"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure JAM Rhythm",
+        "description": "You can change the address or media URL encoding for the same speaker.",
+        "data": {
+          "host": "Speaker IPv4 address",
+          "uri_encoding": "Media URL encoding"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Discovered JAM Rhythm",
+        "description": "Add {name} using the native local API?"
+      }
+    },
+    "error": {
+      "cannot_connect": "The native API did not return a valid speaker identity.",
+      "invalid_host": "Enter a unicast IPv4 address for the speaker."
+    },
+    "abort": {
+      "already_configured": "This speaker is already configured.",
+      "already_in_progress": "A setup flow for this speaker is already open.",
+      "cannot_connect": "The native API did not return a valid speaker identity.",
+      "invalid_discovery": "The speaker's discovery address could not be verified.",
+      "not_jam_rhythm": "The device did not advertise itself as a JAM Rhythm.",
+      "reconfigure_successful": "The speaker configuration was updated.",
+      "unique_id_mismatch": "The new address belongs to a different speaker."
+    }
+  }
+}
