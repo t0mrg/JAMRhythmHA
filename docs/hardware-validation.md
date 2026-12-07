@@ -16,10 +16,20 @@ JSON Lines with response health, playback state and the duration of each status
 sample. It omits addresses, identifiers, network configuration, media URLs and
 device-supplied text.
 
-Use a known-good HTTP MP3 served on your LAN with enough audio for a 30-minute
-trial. Confirm the speaker’s network can reach the server. Set a comfortable
-volume before starting. Disable polling from other controllers targeting that
-speaker during the native-only trial. Enter the test URL at the concealed prompt.
+Place a known-good MP3 with at least 30 minutes of audio in a dedicated local
+folder as `test.mp3`. From that folder, start a temporary HTTP server on the
+computer’s LAN interface. Replace `MEDIA_HOST_IP` with that computer’s LAN
+address.
+
+```sh
+python -m http.server 8000 --bind MEDIA_HOST_IP
+```
+
+Check `http://MEDIA_HOST_IP:8000/test.mp3` from another device on the speaker’s
+network. Set a comfortable speaker volume and disable competing speaker
+controllers during the native-only trial. Run the probe in a second terminal
+and enter the test URL at the concealed prompt. Stop the temporary HTTP server
+with Ctrl+C when the trials are complete.
 
 ```sh
 python -m tools.jam_diagnostics SPEAKER_IP --play --encoding hex --duration 1800 > jam-hex.jsonl
