@@ -63,6 +63,7 @@ To remove it, unlink the corresponding Music Assistant player and AirPlay Receiv
 | Component | Version or model | Validation |
 | --- | --- | --- |
 | Home Assistant Core | 2026.10.4 | Automated config flow and media player service tests with a simulated device |
+| Home Assistant Core | 2026.12.1 | Clean manual installation, native HTTP URI dispatch, diagnostics and unload smoke test with a simulated speaker |
 | JAM Rhythm firmware | Legacy LinkPlay firmware version pending | Physical playback, URI encoding, status field units and discovery pending |
 | Music Assistant | Imported Home Assistant media player | Service call shape tested in HA. Stream playback and end-to-end compatibility pending |
 | Music Assistant AirPlay Receiver | Plugin on a supported Music Assistant installation | End-to-end LAN testing pending |
