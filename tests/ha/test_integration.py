@@ -19,9 +19,9 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 from homeassistant.util.dt import utcnow
-from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.jam_rhythm.const import CONF_URI_ENCODING, DOMAIN
+from custom_components.jam_rhythm.const import CONF_URI_ENCODING, DOMAIN, speaker_unique_id
 from custom_components.jam_rhythm.diagnostics import async_get_config_entry_diagnostics
 from custom_components.jam_rhythm.linkplay import (
     Client,
@@ -239,6 +239,10 @@ async def test_partial_failure_identity_latch_and_redaction(hass: HomeAssistant,
     native_client.get_status.return_value = replace(DEVICE, identity="uuid:different")
     await coordinator.async_refresh()
     assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+    await hass.services.async_call(
+        "media_player", "media_play", {"entity_id": entity_id}, blocking=True
+    )
+    native_client.play.assert_not_awaited()
 
     native_client.get_status.side_effect = LinkPlayError("status endpoint unavailable")
     await coordinator.async_refresh()
@@ -314,3 +318,27 @@ async def test_media_source_and_command_errors_hide_urls(hass: HomeAssistant, na
     with pytest.raises(HomeAssistantError, match="The speaker command failed") as error:
         await hass.services.async_call("media_player", "play_media", service_data, blocking=True)
     assert MEDIA_URL not in str(error.value)
+
+
+async def test_retry_saved_entry_when_speaker_returns(hass: HomeAssistant, native_client):
+    """Retry loading a persisted speaker after a startup outage."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Synthetic JAM Rhythm",
+        unique_id=speaker_unique_id(IDENTITY),
+        data={CONF_HOST: HOST, CONF_URI_ENCODING: "hex"},
+    )
+    entry.add_to_hass(hass)
+    native_client.get_status.side_effect = LinkPlayError("status endpoint unavailable")
+    native_client.get_player_status.side_effect = LinkPlayError("player endpoint unavailable")
+
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not hass.states.async_all("media_player")
+
+    native_client.get_status.side_effect = None
+    native_client.get_player_status.side_effect = None
+    async_fire_time_changed(hass, utcnow() + timedelta(seconds=60))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.async_all("media_player")[0].state == "playing"
