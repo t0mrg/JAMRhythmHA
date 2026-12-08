@@ -24,6 +24,8 @@ def test_legacy_probe_serves_audio(
         if command == "getPlayerStatus":
             return '{"status":"play","uri":"http://private.invalid/token"}'
         uri = bytes.fromhex(command.removeprefix("setPlayerCmd:play:")).decode("ascii")
+        with urlopen(uri, timeout=2) as response:
+            assert len(response.read()) == int(response.headers["Content-Length"])
         with urlopen(Request(uri, headers={"Range": "bytes=0-15"}), timeout=2) as response:
             assert response.status == 206
             assert response.headers["Content-Type"] == "audio/mpeg"

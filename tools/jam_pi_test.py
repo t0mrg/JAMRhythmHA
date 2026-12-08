@@ -1,4 +1,4 @@
-# ruff: noqa: UP032
+# ruff: noqa: UP032, UP045
 """Run a local JAM Rhythm playback trial with Python 3.5 and no packages."""
 
 import argparse
@@ -9,11 +9,12 @@ import socket
 import sys
 import threading
 import time
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
 from socketserver import ThreadingMixIn
-from typing import cast
+from typing import Optional, cast
 from urllib.request import HTTPRedirectHandler, OpenerDirector, ProxyHandler, build_opener
 
 
@@ -28,6 +29,8 @@ class MediaServer(ThreadingMixIn, HTTPServer):
 
 
 class TrackHandler(BaseHTTPRequestHandler):
+    wbufsize = 4096
+
     def log_message(self, format: str, *args: object) -> None:
         pass
 
@@ -69,7 +72,8 @@ class TrackHandler(BaseHTTPRequestHandler):
         if send_body:
             server.media_requested.set()
             try:
-                self.wfile.write(memoryview(server.track)[first : last + 1])
+                self.wfile.flush()
+                self.connection.sendall(memoryview(server.track)[first : last + 1])
             except OSError:
                 pass
 
@@ -86,12 +90,12 @@ def request(opener: OpenerDirector, speaker: str, command: str) -> str:
             body = response.read(65537)
             if len(body) <= 65536:
                 return bytes(body).decode("utf-8-sig", errors="replace").strip()
-    except OSError:
+    except (HTTPException, OSError):
         pass
     return ""
 
 
-def safe_state(payload: str) -> str | None:
+def safe_state(payload: str) -> Optional[str]:
     try:
         fields = json.loads(payload)
     except ValueError:
