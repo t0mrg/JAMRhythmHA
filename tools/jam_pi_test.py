@@ -1,4 +1,4 @@
-# ruff: noqa: UP006, UP032, UP035, UP045
+# ruff: noqa: UP006, UP032, UP035, UP041, UP045
 """Run a local JAM Rhythm playback trial with Python 3.5 and no packages."""
 
 import argparse
@@ -99,7 +99,7 @@ def request(
         return "http_error", ""
     except URLError as error:
         return ("timeout" if isinstance(error.reason, socket.timeout) else "connection_error"), ""
-    except TimeoutError:
+    except (socket.timeout, TimeoutError):
         return "timeout", ""
     except HTTPException:
         return "invalid_response", ""
