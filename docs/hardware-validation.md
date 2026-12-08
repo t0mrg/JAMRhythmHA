@@ -64,6 +64,16 @@ This starts a one-minute test. Add `--duration 1800 > jam-trial.jsonl` for a
 speaker sent a GET for the MP3. Listen for audible playback and record any
 interruptions separately. Press Ctrl+C to stop serving the test track.
 
+If nothing starts, run a short trial with a different URL encoding and check
+`command_result`. An HTTP timeout or rejection means the probe did not receive
+a usable acknowledgement. If the command was acknowledged and
+`media_requested` stays false, check the speaker's LAN path back to the Pi.
+
+```sh
+python3 tools/jam_pi_test.py SPEAKER_IP --encoding plain --duration 15
+python3 tools/jam_pi_test.py SPEAKER_IP --encoding percent --duration 15
+```
+
 Report firmware version as displayed by your local controller, encoding, media
 format, audible results, test duration, and the JSON Lines file on
 [#11](https://github.com/t0mrg/JAMRhythmHA/issues/11) or
