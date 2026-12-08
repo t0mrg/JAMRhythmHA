@@ -46,7 +46,7 @@ data:
 Listen for audio and check the Home Assistant player state separately. Once a
 short track plays, continue with the Music Assistant pilot below. The
 30-minute standalone stability check remains open. Two native trials stopped
-early while the Pi was serving audio, and the source of the stall remains
+early while the Pi audio server was running, and the source of the stall remains
 unknown. [Physical trial evidence](https://github.com/t0mrg/JAMRhythmHA/issues/11)
 
 ## Music Assistant playback
