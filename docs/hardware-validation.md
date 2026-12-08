@@ -4,44 +4,46 @@ Run from a computer on the same LAN as the speaker, using Python 3.12 or newer.
 Find the speaker’s IPv4 address in your router’s connected-device or DHCP lease
 list. Compare the entry with the speaker’s name or label locally.
 
-```sh
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-python -m tools.jam_diagnostics SPEAKER_IP --duration 60
-```
-
-The first run reads native HTTP status without changing playback. The output is
-JSON Lines with response health, playback state and the duration of each status
-sample. It omits addresses, identifiers, network configuration, media URLs and
-device-supplied text.
-
-Place a known-good MP3 with at least 30 minutes of audio in a dedicated local
-folder as `test.mp3`. From that folder, start a temporary HTTP server on the
-computer’s LAN interface. Replace `MEDIA_HOST_IP` with that computer’s LAN
-address.
+From an updated checkout, try the built-in 60-second playback test. Set a
+comfortable speaker volume and unmute it before starting. Replace `SPEAKER_IP`
+with the speaker address. Use `python3` if your system calls Python that.
 
 ```sh
-python -m http.server 8000 --bind MEDIA_HOST_IP
+python -m tools.jam_diagnostics SPEAKER_IP --local-play
 ```
 
-Check `http://MEDIA_HOST_IP:8000/test.mp3` from another device on the speaker’s
-network. Set a comfortable speaker volume and disable competing speaker
-controllers during the native-only trial. Run the probe in a second terminal
-and enter the test URL at the concealed prompt. Stop the temporary HTTP server
-with Ctrl+C when the trials are complete.
+If Python reports that `aiohttp` is missing, install the dependencies once
+using `python -m pip install .` in your Python environment. If you already ran
+the older probe successfully in a virtual environment, reuse that environment.
+
+The probe serves a generated MP3 from your computer’s LAN interface and cleans
+up the temporary server when it exits. Allow incoming Python connections on
+your private network if your firewall prompts. The probe leaves volume and mute
+settings alone. Press Ctrl+C to end early. Use the speaker controls to stop any
+audio that continues from its buffer after the test ends.
+
+For a read-only check, use `python -m tools.jam_diagnostics SPEAKER_IP --duration 60`.
+For the full playback trial, disable competing speaker controllers and save the
+sanitized JSON Lines report. Progress and troubleshooting messages still appear
+in the terminal.
 
 ```sh
-python -m tools.jam_diagnostics SPEAKER_IP --play --encoding hex --duration 1800 > jam-hex.jsonl
+python -m tools.jam_diagnostics SPEAKER_IP --local-play --duration 1800 > jam-trial.jsonl
 ```
 
-Listen for stalls and record their approximate elapsed times, including any
-symptom within the first 10 seconds. Verify whether audio continues for at least
+Report samples include endpoint health, state, and a count of GET requests to
+the local MP3. A GET indicates the speaker requested the track. Verify audible
+playback by listening. The report omits addresses, identifiers, network
+configuration, media URLs and device-supplied text.
+
+Listen for stalls and record their approximate times from the first audible
+tone, including any symptom within the first 10 seconds. The JSON timer starts
+after the playback command reports its result. Verify whether audio continues for at least
 30 minutes. Native status can report playing during silence. Collect server-side
 observations locally and report only sanitized summaries such as the HTTP status
 and whether the speaker opened or dropped the stream.
 
-Try `--encoding plain` and `--encoding percent` separately if needed. Stop the
+Try adding `--encoding plain` or `--encoding percent` if needed. To provide your own media URL, use `--play` in place of `--local-play`. Stop the
 previous stream before each run so the script can distinguish a new playback
 transition. Plain encoding is intended for simple URLs without an ampersand,
 spaces or non-ASCII characters. A timeout or ambiguous acknowledgement can leave
