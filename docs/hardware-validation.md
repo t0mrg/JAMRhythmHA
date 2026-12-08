@@ -19,7 +19,8 @@ the older probe successfully in a virtual environment, reuse that environment.
 The probe serves a generated MP3 from your computer’s LAN interface and cleans
 up the temporary server when it exits. Allow incoming Python connections on
 your private network if your firewall prompts. The probe leaves volume and mute
-settings alone. Press Ctrl+C to end early.
+settings alone. Press Ctrl+C to end early. Use the speaker controls to stop any
+audio that continues from its buffer after the test ends.
 
 For a read-only check, use `python -m tools.jam_diagnostics SPEAKER_IP --duration 60`.
 For the full playback trial, disable competing speaker controllers and save the
@@ -35,8 +36,9 @@ the local MP3. A GET indicates the speaker requested the track. Verify audible
 playback by listening. The report omits addresses, identifiers, network
 configuration, media URLs and device-supplied text.
 
-Listen for stalls and record their approximate elapsed times, including any
-symptom within the first 10 seconds. Verify whether audio continues for at least
+Listen for stalls and record their approximate times from the first audible
+tone, including any symptom within the first 10 seconds. The JSON timer starts
+after the playback command reports its result. Verify whether audio continues for at least
 30 minutes. Native status can report playing during silence. Collect server-side
 observations locally and report only sanitized summaries such as the HTTP status
 and whether the speaker opened or dropped the stream.
