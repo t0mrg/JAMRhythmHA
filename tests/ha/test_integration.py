@@ -27,10 +27,14 @@ from custom_components.jam_rhythm.const import CONF_URI_ENCODING, DOMAIN, speake
 from custom_components.jam_rhythm.diagnostics import async_get_config_entry_diagnostics
 from custom_components.jam_rhythm.linkplay import (
     Client,
+    CommandRejected,
     DeviceStatus,
     LinkPlayError,
+    PlaybackUnconfirmed,
     PlayerStatus,
     PlayState,
+    ResponseError,
+    TransportError,
     UriEncoding,
 )
 
@@ -294,7 +298,7 @@ async def test_polling_schedule_and_unload(hass: HomeAssistant, native_client):
     native_client.get_player_status.assert_not_awaited()
 
 
-async def test_media_source_and_command_errors_hide_urls(hass: HomeAssistant, native_client):
+async def test_media_source_error_hides_urls(hass: HomeAssistant, native_client):
     """Map failures to messages that omit the source and media URL."""
     await _add_speaker(hass)
     (state,) = hass.states.async_all("media_player")
@@ -315,10 +319,35 @@ async def test_media_source_and_command_errors_hide_urls(hass: HomeAssistant, na
     assert MEDIA_URL not in str(error.value)
     native_client.play_uri.assert_not_awaited()
 
-    service_data["media_content_id"] = MEDIA_URL
-    native_client.play_uri.side_effect = LinkPlayError(MEDIA_URL)
-    with pytest.raises(HomeAssistantError, match="The speaker command failed") as error:
-        await hass.services.async_call("media_player", "play_media", service_data, blocking=True)
+
+@pytest.mark.parametrize(
+    ("native_error", "message"),
+    [
+        (PlaybackUnconfirmed, "acknowledged the play command"),
+        (CommandRejected, "rejected the command"),
+        (TransportError, "HTTP command request failed"),
+        (ResponseError, "unexpected command response"),
+        (ValueError, "arguments are invalid"),
+        (LinkPlayError, "speaker command failed"),
+    ],
+)
+async def test_command_errors_are_distinct_and_hide_urls(
+    hass: HomeAssistant, native_client, native_error: type[Exception], message: str
+):
+    await _add_speaker(hass)
+    (entity,) = hass.states.async_all("media_player")
+    native_client.play_uri.side_effect = native_error(MEDIA_URL)
+    with pytest.raises(HomeAssistantError, match=message) as error:
+        await hass.services.async_call(
+            "media_player",
+            "play_media",
+            {
+                "entity_id": entity.entity_id,
+                "media_content_type": "music",
+                "media_content_id": MEDIA_URL,
+            },
+            blocking=True,
+        )
     assert MEDIA_URL not in str(error.value)
 
 

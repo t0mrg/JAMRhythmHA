@@ -23,7 +23,14 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEFAULT_NAME, DOMAIN
 from .coordinator import JamConfigEntry, JamCoordinator
-from .linkplay import LinkPlayError, PlayState
+from .linkplay import (
+    CommandRejected,
+    LinkPlayError,
+    PlaybackUnconfirmed,
+    PlayState,
+    ResponseError,
+    TransportError,
+)
 
 _STATES = {
     PlayState.PLAYING: MediaPlayerState.PLAYING,
@@ -170,9 +177,24 @@ class JamMediaPlayer(CoordinatorEntity[JamCoordinator], MediaPlayerEntity):
             raise HomeAssistantError("The speaker is unavailable")
         try:
             await operation()
-        except (LinkPlayError, ValueError):
+        except PlaybackUnconfirmed:
             raise HomeAssistantError(
-                "The speaker command failed or could not be confirmed"
+                "The speaker acknowledged the play command, but its status did not confirm "
+                "new playback. Listen for audio before retrying"
             ) from None
+        except CommandRejected:
+            raise HomeAssistantError("The speaker rejected the command") from None
+        except TransportError:
+            raise HomeAssistantError("The speaker's HTTP command request failed") from None
+        except ResponseError:
+            raise HomeAssistantError(
+                "The speaker returned an unexpected command response"
+            ) from None
+        except ValueError:
+            raise HomeAssistantError(
+                "The command arguments are invalid for the selected settings"
+            ) from None
+        except LinkPlayError:
+            raise HomeAssistantError("The speaker command failed") from None
         finally:
             await self.coordinator.async_request_refresh()
