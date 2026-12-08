@@ -5,7 +5,9 @@ from dataclasses import replace
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
+import aiohttp
 import pytest
+from aiohttp import web
 from homeassistant.components.media_source.error import Unresolvable
 from homeassistant.config_entries import (
     SOURCE_RECONFIGURE,
@@ -342,3 +344,80 @@ async def test_retry_saved_entry_when_speaker_returns(hass: HomeAssistant, nativ
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.LOADED
     assert hass.states.async_all("media_player")[0].state == "playing"
+
+
+async def test_imported_player_plain_url_through_native_http(hass: HomeAssistant, socket_enabled):
+    """Run the imported-player dispatch through the actual native client and HTTP wire."""
+    command_paths: list[str] = []
+    fetched = False
+    starting = False
+
+    async def native(request: web.Request) -> web.Response:
+        nonlocal fetched, starting
+        command_paths.append(request.raw_path)
+        command = request.query["command"]
+        if command == "getStatus":
+            return web.json_response({"uuid": "synthetic-native", "DeviceName": "Test JAM Rhythm"})
+        if command == "getPlayerStatus":
+            if starting:
+                starting = False
+                return web.json_response({"status": "loading"})
+            return web.json_response({"status": "play" if fetched else "stop"})
+
+        assert command == "setPlayerCmd:play:" + stream_url
+        async with (
+            aiohttp.ClientSession() as session,
+            session.get(command.removeprefix("setPlayerCmd:play:")) as response,
+        ):
+            assert response.status == 200
+            assert response.content_type == "audio/mpeg"
+            assert await response.read() == b"synthetic stream"
+        fetched = starting = True
+        return web.Response(text="OK")
+
+    async def stream(request: web.Request) -> web.Response:
+        assert request.query["token"] == "synthetic-token"
+        return web.Response(body=b"synthetic stream", content_type="audio/mpeg")
+
+    app = web.Application()
+    app.router.add_get("/httpapi.asp", native)
+    app.router.add_get("/stream.mp3", stream)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        port = runner.addresses[0][1]
+        stream_url = f"http://127.0.0.1:{port}/stream.mp3?token=synthetic-token"
+
+        def loopback_client(host, session):
+            assert host == HOST
+            return Client("127.0.0.1", session, port=port)
+
+        with (
+            patch("custom_components.jam_rhythm.config_flow.Client", side_effect=loopback_client),
+            patch("custom_components.jam_rhythm.coordinator.Client", side_effect=loopback_client),
+        ):
+            entry = await _add_speaker(hass, encoding="plain")
+            (entity,) = hass.states.async_all("media_player")
+            assert entity.state == "idle"
+            await hass.services.async_call(
+                "media_player",
+                "play_media",
+                {
+                    "entity_id": entity.entity_id,
+                    "media_content_id": stream_url,
+                    "media_content_type": "music",
+                    "enqueue": "replace",
+                    "extra": {"metadata": {"title": "Synthetic stream"}},
+                },
+                blocking=True,
+            )
+            assert fetched
+            assert command_paths.count("/httpapi.asp?command=setPlayerCmd:play:" + stream_url) == 1
+            assert hass.states.get(entity.entity_id).state == "playing"
+            diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+            assert diagnostics["confirmed_uri_encoding"] == "plain"
+            assert stream_url not in json.dumps(diagnostics)
+            assert await hass.config_entries.async_unload(entry.entry_id)
+    finally:
+        await runner.cleanup()
