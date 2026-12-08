@@ -49,6 +49,21 @@ transition. Plain encoding is intended for simple URLs without an ampersand,
 spaces or non-ASCII characters. A timeout or ambiguous acknowledgement can leave
 the speaker playing. Check it before restarting a trial.
 
+## Raspberry Pi with Python 3.5
+
+An updated checkout includes a standalone test that only needs the Python 3.5
+standard library. Run it on the Pi to host the audio and control the speaker on
+the same LAN. Set the speaker volume before starting.
+
+```sh
+python3 tools/jam_pi_test.py SPEAKER_IP
+```
+
+This starts a one-minute test. Add `--duration 1800 > jam-trial.jsonl` for a
+30-minute trial with a shareable report. `media_requested` records whether the
+speaker sent a GET for the MP3. Listen for audible playback and record any
+interruptions separately. Press Ctrl+C to stop serving the test track.
+
 Report firmware version as displayed by your local controller, encoding, media
 format, audible results, test duration, and the JSON Lines file on
 [#11](https://github.com/t0mrg/JAMRhythmHA/issues/11) or
