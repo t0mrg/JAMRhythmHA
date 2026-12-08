@@ -1,4 +1,4 @@
-# ruff: noqa: UP032, UP045
+# ruff: noqa: UP006, UP032, UP035, UP045
 """Run a local JAM Rhythm playback trial with Python 3.5 and no packages."""
 
 import argparse
@@ -14,7 +14,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
 from socketserver import ThreadingMixIn
-from typing import Optional, cast
+from typing import Optional, Tuple, cast
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, OpenerDirector, ProxyHandler, build_opener
 
 
@@ -83,16 +85,38 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
-def request(opener: OpenerDirector, speaker: str, command: str) -> str:
+def request(
+    opener: OpenerDirector, speaker: str, command: str, timeout: int = 2
+) -> Tuple[str, str]:
     url = "http://{}/httpapi.asp?command={}".format(speaker, command)
     try:
-        with opener.open(url, timeout=2) as response:
+        with opener.open(url, timeout=timeout) as response:
             body = response.read(65537)
             if len(body) <= 65536:
-                return bytes(body).decode("utf-8-sig", errors="replace").strip()
-    except (HTTPException, OSError):
-        pass
-    return ""
+                return "response", bytes(body).decode("utf-8-sig", errors="replace").strip()
+    except HTTPError as error:
+        error.close()
+        return "http_error", ""
+    except URLError as error:
+        return ("timeout" if isinstance(error.reason, socket.timeout) else "connection_error"), ""
+    except TimeoutError:
+        return "timeout", ""
+    except HTTPException:
+        return "invalid_response", ""
+    except OSError:
+        return "connection_error", ""
+    return "invalid_response", ""
+
+
+def play_result(outcome: str, payload: str) -> str:
+    if outcome != "response":
+        return outcome
+    reply = payload.lower()
+    if reply == "ok":
+        return "acknowledged"
+    if reply in {"fail", "failed", "error", "unknown", "unsupported", "invalid"}:
+        return "rejected"
+    return "unexpected_reply"
 
 
 def safe_state(payload: str) -> Optional[str]:
@@ -119,7 +143,7 @@ def safe_state(payload: str) -> Optional[str]:
     return None
 
 
-def play(speaker: str, duration: int) -> int:
+def play(speaker: str, duration: int, encoding: str = "hex") -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect((speaker, 80))
         host = route.getsockname()[0]
@@ -129,7 +153,7 @@ def play(speaker: str, duration: int) -> int:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            return monitor(server, host, speaker, duration)
+            return monitor(server, host, speaker, duration, encoding)
         finally:
             server.shutdown()
             thread.join()
@@ -137,23 +161,39 @@ def play(speaker: str, duration: int) -> int:
         server.server_close()
 
 
-def monitor(server: MediaServer, host: str, speaker: str, duration: int) -> int:
+def monitor(server: MediaServer, host: str, speaker: str, duration: int, encoding: str) -> int:
     opener = build_opener(ProxyHandler({}), NoRedirects())
     uri = "http://{}:{}{}".format(host, server.server_port, server.track_path)
     print(
         "Starting the test tone. Set a comfortable volume and unmute the speaker.", file=sys.stderr
     )
     started = time.monotonic()
-    ack = request(opener, speaker, "setPlayerCmd:play:" + uri.encode("ascii").hex())
-    print(json.dumps({"command_acknowledged": ack.lower() == "ok"}), flush=True)
+    encoded_uri = {"hex": uri.encode("ascii").hex(), "plain": uri, "percent": quote(uri, safe="")}
+    outcome, reply = request(
+        opener, speaker, "setPlayerCmd:play:" + encoded_uri[encoding], timeout=5
+    )
+    result = play_result(outcome, reply)
+    print(
+        json.dumps(
+            {
+                "command_acknowledged": result == "acknowledged",
+                "command_result": result,
+                "command_ms": round((time.monotonic() - started) * 1000),
+                "encoding": encoding,
+            }
+        ),
+        flush=True,
+    )
     while True:
-        status = safe_state(request(opener, speaker, "getPlayerStatus"))
+        outcome, payload = request(opener, speaker, "getPlayerStatus")
+        status = safe_state(payload)
         elapsed = time.monotonic() - started
         print(
             json.dumps(
                 {
                     "elapsed_seconds": round(elapsed, 2),
                     "play_state": status,
+                    "status_result": outcome,
                     "media_requested": server.media_requested.is_set(),
                 }
             ),
@@ -163,7 +203,11 @@ def monitor(server: MediaServer, host: str, speaker: str, duration: int) -> int:
             break
         time.sleep(min(5, duration - elapsed))
     if not server.media_requested.is_set():
-        print("No MP3 request reached the Pi. Check LAN connectivity to the Pi.", file=sys.stderr)
+        print("No MP3 request reached the Pi.", file=sys.stderr)
+        if result == "acknowledged":
+            print("Check whether the speaker can reach the Pi over the LAN.", file=sys.stderr)
+        else:
+            print("The play command result was {}.".format(result), file=sys.stderr)
     return 0 if server.media_requested.is_set() else 1
 
 
@@ -171,11 +215,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("speaker", type=IPv4Address)
     parser.add_argument("--duration", type=int, default=60, help="Trial length in seconds")
+    parser.add_argument("--encoding", choices=("hex", "plain", "percent"), default="hex")
     args = parser.parse_args()
     if not 1 <= args.duration <= 7200:
         parser.error("duration must be between 1 and 7200 seconds")
     try:
-        return play(str(args.speaker), args.duration)
+        return play(str(args.speaker), args.duration, args.encoding)
     except KeyboardInterrupt:
         return 130
     except OSError:
