@@ -1,9 +1,10 @@
 """Exercise configuration and services through the Home Assistant runtime."""
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import aiohttp
 import pytest
@@ -466,8 +467,18 @@ async def test_ping_options_reload_and_cancel_keepalive(hass: HomeAssistant, nat
 
     form = await hass.config_entries.options.async_init(entry.entry_id)
     assert form["type"] is FlowResultType.FORM
+    ping_started = asyncio.Event()
+    ping_cancelled = asyncio.Event()
+
+    async def pending_ping(*args, **kwargs):
+        ping_started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            ping_cancelled.set()
+
     with patch(
-        "custom_components.jam_rhythm.coordinator.async_ping", new_callable=AsyncMock
+        "custom_components.jam_rhythm.coordinator.async_ping", side_effect=pending_ping
     ) as ping:
         result = await hass.config_entries.options.async_configure(
             form["flow_id"], {CONF_WAKE_ON_FAILURE: True, CONF_PERIODIC_PING: True}
@@ -478,9 +489,10 @@ async def test_ping_options_reload_and_cancel_keepalive(hass: HomeAssistant, nat
         assert entry.runtime_data.periodic_ping
 
         async_fire_time_changed(hass, utcnow() + timedelta(seconds=16))
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await asyncio.wait_for(ping_started.wait(), timeout=1)
         ping.assert_awaited_once_with(HOST, count=1, timeout=1, privileged=False)
         assert await hass.config_entries.async_unload(entry.entry_id)
+        assert ping_cancelled.is_set()
         async_fire_time_changed(hass, utcnow() + timedelta(seconds=60))
         await hass.async_block_till_done(wait_background_tasks=True)
         ping.assert_awaited_once()

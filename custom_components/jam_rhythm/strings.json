@@ -36,7 +36,7 @@
       "reconfigure_successful": "The speaker configuration was updated.",
       "unique_id_mismatch": "The new address belongs to a different speaker."
     }
-    },
+  },
   "options": {
     "step": {
       "init": {

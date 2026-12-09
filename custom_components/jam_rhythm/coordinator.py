@@ -7,7 +7,7 @@ from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -61,14 +61,20 @@ class JamCoordinator(DataUpdateCoordinator[Snapshot]):
 
     def start_keepalive(self, entry: JamConfigEntry) -> None:
         """Schedule pings independently of HTTP polling and cancel on unload."""
-        if self.periodic_ping:
-            entry.async_on_unload(
-                async_track_time_interval(
-                    self.hass, self._async_ping, _KEEPALIVE_INTERVAL, cancel_on_shutdown=True
-                )
-            )
+        if not self.periodic_ping:
+            return
 
-    async def _async_ping(self, _now: datetime | None = None) -> None:
+        @callback
+        def keepalive(_now: datetime) -> None:
+            entry.async_create_background_task(self.hass, self._async_ping(), "JAM Rhythm ping")
+
+        entry.async_on_unload(
+            async_track_time_interval(
+                self.hass, keepalive, _KEEPALIVE_INTERVAL, cancel_on_shutdown=True
+            )
+        )
+
+    async def _async_ping(self) -> None:
         now = monotonic()
         if now - self._last_ping < _PING_COOLDOWN:
             return
