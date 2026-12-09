@@ -64,6 +64,22 @@ The Home Assistant service test exercises the dispatch used by Music Assistant's
 2. With the sender on the same local discovery network, select the advertised receiver from the Apple device's AirPlay menu and start a track. Observe both the Music Assistant player and the Home Assistant media player while listening for silence or interruptions.
 3. Record results separately from the direct native and Music Assistant library trials. Note whether the issue follows the AirPlay receiver, Music Assistant streaming or the native speaker path.
 
+## Optional ICMP wake and keepalive
+
+If an ICMP ping from your Home Assistant host restores the speaker's HTTP
+service, open **Settings → Devices & services → JAM Rhythm → Configure**.
+Both switches are off by default:
+
+- **Ping before retrying a failed HTTP status read** sends one ping before an
+  existing read retry on a transport failure.
+- **Ping the speaker every 15 seconds** sends a separate keepalive while the
+  integration is loaded, including when the speaker is idle.
+
+Enable one at a time to compare how the speaker behaves. Both settings share
+a 10-second ping cooldown. If the Home Assistant host can't send ICMP or the
+speaker doesn't reply, HTTP operations continue. Test on your own hardware
+to determine whether either setting helps with control or audible dropouts.
+
 ## Update or remove
 
 For HACS, download the new version from the integration's HACS page and restart Home Assistant. For a manual update, replace the integration directory with the complete directory from the new revision and restart. Keep a backup before testing a new release.

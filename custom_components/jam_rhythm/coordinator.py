@@ -1,19 +1,31 @@
 """Schedule native speaker polling through Home Assistant."""
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util.dt import utcnow
+from icmplib import ICMPLibError, async_ping  # type: ignore[import-untyped]
 
-from .const import CONF_URI_ENCODING, DOMAIN, speaker_unique_id
+from .const import (
+    CONF_PERIODIC_PING,
+    CONF_URI_ENCODING,
+    CONF_WAKE_ON_FAILURE,
+    DOMAIN,
+    speaker_unique_id,
+)
 from .linkplay import Client, Poller, Snapshot, UriEncoding
 
 _LOGGER = logging.getLogger(__name__)
+_KEEPALIVE_INTERVAL = timedelta(seconds=15)
+_PING_COOLDOWN = 10
 
 type JamConfigEntry = ConfigEntry[JamCoordinator]
 
@@ -31,12 +43,41 @@ class JamCoordinator(DataUpdateCoordinator[Snapshot]):
         )
         self._unique_id = entry.unique_id
         self._identity_verified = False
-        self.client = Client(entry.data[CONF_HOST], async_get_clientsession(hass))
+        self._host: str = entry.data[CONF_HOST]
+        self._last_ping = float("-inf")
+        self.wake_on_failure = entry.options.get(CONF_WAKE_ON_FAILURE, False)
+        self.periodic_ping = entry.options.get(CONF_PERIODIC_PING, False)
+        session = async_get_clientsession(hass)
+        self.client = (
+            Client(self._host, session, before_read_retry=self._async_ping)
+            if self.wake_on_failure
+            else Client(self._host, session)
+        )
         self.encoding = UriEncoding(entry.data.get(CONF_URI_ENCODING, UriEncoding.HEX))
         self.poller = Poller(self.client)
         self.supports_volume = False
         self.supports_mute = False
         self.position_updated_at: datetime | None = None
+
+    def start_keepalive(self, entry: JamConfigEntry) -> None:
+        """Schedule pings independently of HTTP polling and cancel on unload."""
+        if self.periodic_ping:
+            entry.async_on_unload(
+                async_track_time_interval(
+                    self.hass, self._async_ping, _KEEPALIVE_INTERVAL, cancel_on_shutdown=True
+                )
+            )
+
+    async def _async_ping(self, _now: datetime | None = None) -> None:
+        now = monotonic()
+        if now - self._last_ping < _PING_COOLDOWN:
+            return
+        self._last_ping = now
+        try:
+            async with asyncio.timeout(2):
+                await async_ping(self._host, count=1, timeout=1, privileged=False)
+        except (ICMPLibError, OSError):
+            _LOGGER.debug("Could not send ICMP to the configured speaker")
 
     async def _async_update_data(self) -> Snapshot:
         snapshot = await self.poller.refresh()

@@ -6,13 +6,31 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import probatio
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
 from homeassistant.const import CONF_HOST
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 from homeassistant.helpers.service_info.ssdp import ATTR_UPNP_MODEL_NAME, SsdpServiceInfo
 
-from .const import CONF_URI_ENCODING, DEFAULT_NAME, DOMAIN, speaker_unique_id
+from .const import (
+    CONF_PERIODIC_PING,
+    CONF_URI_ENCODING,
+    CONF_WAKE_ON_FAILURE,
+    DEFAULT_NAME,
+    DOMAIN,
+    speaker_unique_id,
+)
 from .linkplay import Client, LinkPlayError, UriEncoding
 
 _URI_SELECTOR = SelectSelector(
@@ -30,6 +48,12 @@ class JamConfigFlow(ConfigFlow, domain=DOMAIN):
     """Validate a native API response before accepting a speaker."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> "JamOptionsFlow":
+        """Expose experimental ICMP options for existing speakers."""
+        return JamOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Request an IPv4 address from the user."""
@@ -152,6 +176,26 @@ class JamConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_HOST: self._discovered_host,
                 CONF_URI_ENCODING: UriEncoding.HEX.value,
             },
+        )
+
+
+class JamOptionsFlow(OptionsFlowWithReload):
+    """Configure optional ICMP packets for a speaker."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Save settings and reload the speaker."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(
+                        key, default=self.config_entry.options.get(key, False)
+                    ): BooleanSelector()
+                    for key in (CONF_WAKE_ON_FAILURE, CONF_PERIODIC_PING)
+                }
+            ),
         )
 
 

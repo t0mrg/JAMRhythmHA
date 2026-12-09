@@ -7,6 +7,8 @@ from homeassistant.const import Platform
 DOMAIN = "jam_rhythm"
 PLATFORMS = (Platform.MEDIA_PLAYER,)
 CONF_URI_ENCODING = "uri_encoding"
+CONF_WAKE_ON_FAILURE = "wake_on_failure"
+CONF_PERIODIC_PING = "periodic_ping"
 DEFAULT_NAME = "JAM Rhythm"
 
 

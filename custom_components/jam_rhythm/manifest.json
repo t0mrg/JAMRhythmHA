@@ -8,6 +8,7 @@
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/t0mrg/JAMRhythmHA/issues",
+  "requirements": ["icmplib==3.0.4"],
   "ssdp": [
     {
       "st": "urn:schemas-upnp-org:device:MediaRenderer:1",
