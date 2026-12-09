@@ -1,5 +1,6 @@
 """Exercise configuration and services through the Home Assistant runtime."""
 
+import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
@@ -23,7 +24,13 @@ from homeassistant.helpers.service_info.ssdp import SsdpServiceInfo
 from homeassistant.util.dt import utcnow
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.jam_rhythm.const import CONF_URI_ENCODING, DOMAIN, speaker_unique_id
+from custom_components.jam_rhythm.const import (
+    CONF_PERIODIC_PING,
+    CONF_URI_ENCODING,
+    CONF_WAKE_ON_FAILURE,
+    DOMAIN,
+    speaker_unique_id,
+)
 from custom_components.jam_rhythm.diagnostics import async_get_config_entry_diagnostics
 from custom_components.jam_rhythm.linkplay import (
     Client,
@@ -450,3 +457,54 @@ async def test_imported_player_plain_url_through_native_http(hass: HomeAssistant
             assert await hass.config_entries.async_unload(entry.entry_id)
     finally:
         await runner.cleanup()
+
+
+async def test_ping_options_reload_and_cancel_keepalive(hass: HomeAssistant, native_client):
+    """Keep both settings off for existing entries until explicitly enabled."""
+    entry = await _add_speaker(hass)
+    assert not entry.runtime_data.wake_on_failure
+    assert not entry.runtime_data.periodic_ping
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["type"] is FlowResultType.FORM
+    ping_started = asyncio.Event()
+    ping_cancelled = asyncio.Event()
+
+    async def pending_ping(*args, **kwargs):
+        ping_started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            ping_cancelled.set()
+
+    with patch(
+        "custom_components.jam_rhythm.coordinator.async_ping", side_effect=pending_ping
+    ) as ping:
+        result = await hass.config_entries.options.async_configure(
+            form["flow_id"], {CONF_WAKE_ON_FAILURE: True, CONF_PERIODIC_PING: True}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.runtime_data.wake_on_failure
+        assert entry.runtime_data.periodic_ping
+
+        async_fire_time_changed(hass, utcnow() + timedelta(seconds=16))
+        await asyncio.wait_for(ping_started.wait(), timeout=1)
+        ping.assert_awaited_once_with(HOST, count=1, timeout=1, privileged=False)
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert ping_cancelled.is_set()
+        async_fire_time_changed(hass, utcnow() + timedelta(seconds=60))
+        await hass.async_block_till_done(wait_background_tasks=True)
+        ping.assert_awaited_once()
+
+
+async def test_wake_is_best_effort_and_rate_limited(hass: HomeAssistant, native_client):
+    """Continue through a missing socket permission and suppress overlapping pings."""
+    entry = await _add_speaker(hass)
+    with patch(
+        "custom_components.jam_rhythm.coordinator.async_ping",
+        side_effect=PermissionError,
+    ) as ping:
+        await entry.runtime_data._async_ping()
+        await entry.runtime_data._async_ping()
+        ping.assert_awaited_once()

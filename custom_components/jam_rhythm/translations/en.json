@@ -36,5 +36,17 @@
       "reconfigure_successful": "The speaker configuration was updated.",
       "unique_id_mismatch": "The new address belongs to a different speaker."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Speaker network options",
+        "description": "Enable experimental ICMP pings if they help wake your speaker on the local network.",
+        "data": {
+          "wake_on_failure": "Ping before retrying a failed HTTP status read",
+          "periodic_ping": "Ping the speaker every 15 seconds"
+        }
+      }
+    }
   }
 }

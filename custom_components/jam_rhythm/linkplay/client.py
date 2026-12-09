@@ -3,7 +3,7 @@
 import asyncio
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from ipaddress import IPv4Address
 from typing import TypeVar
@@ -86,6 +86,7 @@ class Client:
         timeout: float = 2,
         read_retries: int = 1,
         port: int = 80,
+        before_read_retry: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self.host = str(IPv4Address(host))
         if not math.isfinite(timeout) or not 0 < timeout <= 10 or not 0 <= read_retries <= 2:
@@ -94,6 +95,7 @@ class Client:
         self._session = session
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self._read_retries = read_retries
+        self._before_read_retry = before_read_retry
         self._lock = asyncio.Lock()
         self.confirmed_encoding: UriEncoding | None = None
 
@@ -146,6 +148,8 @@ class Client:
             except TransportError:
                 if attempt == self._read_retries:
                     raise
+                if self._before_read_retry is not None:
+                    await self._before_read_retry()
                 await asyncio.sleep(0.15 * (attempt + 1))
         raise AssertionError("Unreachable retry limit")
 

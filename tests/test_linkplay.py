@@ -5,6 +5,7 @@ import json
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
@@ -35,6 +36,7 @@ class Speaker:
     active: int = 0
     peak: int = 0
     client: Client = field(init=False)
+    before_retry: AsyncMock = field(default_factory=AsyncMock)
 
     async def handle(self, request: web.Request) -> web.Response:
         assert request.raw_path.startswith("/httpapi.asp?command=")
@@ -76,7 +78,13 @@ async def speaker() -> AsyncIterator[Speaker]:
     await site.start()
     try:
         async with aiohttp.ClientSession(raise_for_status=True) as session:
-            device.client = Client("127.0.0.1", session, port=runner.addresses[0][1], timeout=0.1)
+            device.client = Client(
+                "127.0.0.1",
+                session,
+                port=runner.addresses[0][1],
+                timeout=0.1,
+                before_read_retry=device.before_retry,
+            )
             yield device
     finally:
         await runner.cleanup()
@@ -162,8 +170,14 @@ async def test_requests_serialized_across_polling_and_controls(speaker: Speaker)
 @pytest.mark.parametrize("first", ["TRANSIENT", "DROP", "SLOW"])
 async def test_retries_transient_reads(speaker: Speaker, first: str) -> None:
     speaker.replies["getStatus"].append(first)
+
+    async def wake() -> None:
+        assert speaker.calls == ["getStatus"]
+
+    speaker.before_retry.side_effect = wake
     assert (await speaker.client.get_status()).identity == "uuid:test-42"
     assert speaker.calls == ["getStatus", "getStatus"]
+    speaker.before_retry.assert_awaited_once_with()
 
 
 async def test_retry_limit_and_sanitized_exception(speaker: Speaker) -> None:
@@ -171,6 +185,7 @@ async def test_retry_limit_and_sanitized_exception(speaker: Speaker) -> None:
     with pytest.raises(TransportError, match="^Speaker HTTP request failed$"):
         await speaker.client.get_status()
     assert speaker.calls == ["getStatus", "getStatus"]
+    speaker.before_retry.assert_awaited_once_with()
 
 
 async def test_dropped_write_response_is_never_replayed(speaker: Speaker) -> None:
@@ -180,6 +195,7 @@ async def test_dropped_write_response_is_never_replayed(speaker: Speaker) -> Non
     with pytest.raises(TransportError):
         await speaker.client.stop()
     assert speaker.calls.count("setPlayerCmd:stop") == 1
+    speaker.before_retry.assert_not_awaited()
 
 
 async def test_redirects_large_bodies_and_invalid_ack(speaker: Speaker) -> None:
